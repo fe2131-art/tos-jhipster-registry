@@ -1,0 +1,215 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Upstream JHipster Registry
+    # image (jhipster/
+    # jhipster-registry on Docker
+    # Hub), version-pinned to the
+    # v7.5.0 tag for amd64 and
+    # arm64 (verified from the
+    # Docker Hub API), not latest.
+    # The image is bundled
+    # unmodified. JHipster Registry
+    # is Apache-2.0 licensed
+    # (upstream LICENSE.txt bundled
+    # verbatim as
+    # upstream-LICENSE.txt), and
+    # the JHipster name is a
+    # trademark of its owner (see
+    # the .lang, disclosed in all
+    # 26 languages). It is a
+    # service registry and
+    # configuration server for
+    # microservices (Spring Cloud
+    # Netflix Eureka plus Spring
+    # Cloud Config) in one
+    # container, with no external
+    # database.
+    image: jhipster/jhipster-registry:v7.5.0
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # The app data folder's data/
+    # subfolder is mounted at
+    # /data: it holds
+    # admin-password.txt and
+    # jwt-secret.txt (generated on
+    # first start, mode 600, see
+    # below) and central-config/
+    # (the configuration files
+    # served to authenticated
+    # clients, seeded with a
+    # starter application.yml on
+    # first start). An empty
+    # folder is safe: first start
+    # initializes everything
+    # (verified live). Privacy:
+    # your configuration files and
+    # the generated secrets stay in
+    # the app data folder; anyone
+    # who can read that folder can
+    # read the admin password, the
+    # JWT secret and every served
+    # configuration value, so
+    # protect and back it up.
+    # Deleting the app data folder
+    # deletes all configuration
+    # and secrets (disclosed in
+    # all 26 languages). The
+    # Eureka registry itself is
+    # in-memory by upstream design
+    # and is rebuilt as instances
+    # re-register after a restart.
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__/data:/data
+    # Web UI, Eureka registry and
+    # config server on one port:
+    # http://<NAS>:18581/ (8761
+    # inside the container),
+    # Eureka at /eureka/ and the
+    # config server at /config/.
+    # Sign-in is required: user
+    # admin with the random
+    # password generated on first
+    # start (see below); the
+    # upstream default password is
+    # replaced and does not work
+    # (verified live). The HTTP is
+    # unencrypted, so use it only
+    # on a trusted LAN and never
+    # expose it to the internet
+    # (see the .lang, disclosed in
+    # all 26 languages).
+    ports:
+      - "18581:8761"
+    # No secret is written in this
+    # file. The config server
+    # backend is forced to local
+    # files in the app data folder
+    # (native), replacing the
+    # upstream prod default that
+    # clones a sample Git
+    # repository from GitHub and
+    # the dev-profile HashiCorp
+    # Vault backend. Third-party
+    # API disclosure: by default
+    # this package makes no
+    # third-party API calls and
+    # sends no analytics or
+    # telemetry, and OAuth2/OIDC
+    # sign-in is off; only if you
+    # edit the configuration to
+    # enable a Git, Vault or OIDC
+    # provider will it contact the
+    # servers you specify, sending
+    # the requests and credentials
+    # that provider requires
+    # (disclosed in the .lang in
+    # all 26 languages).
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - HOME=/data
+      - SPRING_PROFILES_ACTIVE=prod
+      - SPRING_CLOUD_CONFIG_SERVER_COMPOSITE_0_TYPE=native
+      - SPRING_CLOUD_CONFIG_SERVER_COMPOSITE_0_SEARCH_LOCATIONS=file:/data/central-config/
+      - SPRING_CLOUD_CONFIG_SERVER_COMPOSITE_1_TYPE=native
+      - SPRING_CLOUD_CONFIG_SERVER_COMPOSITE_1_SEARCH_LOCATIONS=file:/data/central-config-empty/
+      - JAVA_OPTS=-Xmx512m
+    # user: "0:0" is DELIBERATE for
+    # the entrypoint wrapper only:
+    # the wrapper must generate
+    # the admin password and JWT
+    # secret in the app data
+    # folder and hand /data to uid
+    # 1000 (the image's own
+    # unprivileged user; a freshly
+    # created, root-owned app data
+    # folder would otherwise be
+    # unwritable for it); it then
+    # drops privileges with
+    # setpriv and JHipster
+    # Registry itself runs as uid
+    # 1000. This root exemption is
+    # disclosed in the .lang in
+    # all 26 languages.
+    user: "0:0"
+    # No credential is packaged.
+    # Upstream ships a fixed
+    # default admin password and a
+    # fixed JWT secret in its
+    # configuration; both are
+    # replaced here. On first
+    # start the wrapper generates
+    # a random 40-character admin
+    # password (admin-password.txt,
+    # mode 600) and a random
+    # 64-byte JWT secret
+    # (jwt-secret.txt, mode 600),
+    # seeds central-config/
+    # application.yml with that
+    # JWT secret for authenticated
+    # clients, and exports them as
+    # SPRING_SECURITY_USER_PASSWORD,
+    # JHIPSTER_REGISTRY_PASSWORD
+    # and
+    # JHIPSTER_SECURITY_
+    # AUTHENTICATION_JWT_
+    # BASE64_SECRET before exec.
+    # Verified live: the upstream
+    # default password is rejected
+    # (401) and the generated one
+    # signs in, and neither secret
+    # appears in the container
+    # log. To rotate, stop the
+    # app, delete
+    # admin-password.txt,
+    # jwt-secret.txt and
+    # central-config/
+    # application.yml together,
+    # and start it again.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        mkdir -p /data/central-config /data/central-config-empty
+        umask 077
+        if [ ! -f /data/admin-password.txt ]; then
+          head -c 200 /dev/urandom | tr -dc 'A-Za-z0-9' | head -c 40 > /data/admin-password.txt
+          chmod 600 /data/admin-password.txt
+        fi
+        if [ ! -f /data/jwt-secret.txt ]; then
+          head -c 64 /dev/urandom | base64 -w 0 > /data/jwt-secret.txt
+          chmod 600 /data/jwt-secret.txt
+        fi
+        if [ ! -f /data/central-config/application.yml ]; then
+          {
+            printf '%s\n' 'configserver:' '  name: JHipster Registry config server' '  status: Connected to the JHipster Registry config server!' '' 'jhipster:' '  security:' '    authentication:' '      jwt:'
+            printf '        base64-secret: %s\n' "$(cat /data/jwt-secret.txt)"
+          } > /data/central-config/application.yml
+          chmod 600 /data/central-config/application.yml
+        fi
+        SPRING_SECURITY_USER_PASSWORD="$(cat /data/admin-password.txt)"
+        JHIPSTER_REGISTRY_PASSWORD="$SPRING_SECURITY_USER_PASSWORD"
+        JHIPSTER_SECURITY_AUTHENTICATION_JWT_BASE64_SECRET="$(cat /data/jwt-secret.txt)"
+        export SPRING_SECURITY_USER_PASSWORD JHIPSTER_REGISTRY_PASSWORD JHIPSTER_SECURITY_AUTHENTICATION_JWT_BASE64_SECRET
+        chown -R 1000:1000 /data
+        exec setpriv --reuid=1000 --regid=1000 --clear-groups /bin/bash /entrypoint.sh
+    # Healthcheck: the management
+    # health endpoint must answer
+    # on loopback. curl ships in
+    # the image (verified live).
+    # Proxy variables are unset
+    # first so the probe always
+    # goes directly to loopback.
+    healthcheck:
+      test: ["CMD-SHELL", "unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY; curl -fs -o /dev/null --max-time 5 http://127.0.0.1:8761/management/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+x-app-meta:
+  web:
+    port: 18581
+    protocol: http
