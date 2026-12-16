@@ -115,24 +115,17 @@ services:
       - SPRING_CLOUD_CONFIG_SERVER_COMPOSITE_1_TYPE=native
       - SPRING_CLOUD_CONFIG_SERVER_COMPOSITE_1_SEARCH_LOCATIONS=file:/data/central-config-empty/
       - JAVA_OPTS=-Xmx512m
-    # user: "0:0" is DELIBERATE for
-    # the entrypoint wrapper only:
-    # the wrapper must generate
-    # the admin password and JWT
+    # Non-root (V1 rectification):
+    # the wrapper generates the
+    # admin password and JWT
     # secret in the app data
-    # folder and hand /data to uid
-    # 1000 (the image's own
-    # unprivileged user; a freshly
-    # created, root-owned app data
-    # folder would otherwise be
-    # unwritable for it); it then
-    # drops privileges with
-    # setpriv and JHipster
-    # Registry itself runs as uid
-    # 1000. This root exemption is
-    # disclosed in the .lang in
-    # all 26 languages.
-    user: "0:0"
+    # folder (which the installer
+    # gives to uid 1000, the
+    # image's own unprivileged
+    # user) and JHipster Registry
+    # itself runs as uid 1000,
+    # never as root.
+    user: "1000:1000"
     # No credential is packaged.
     # Upstream ships a fixed
     # default admin password and a
@@ -190,11 +183,10 @@ services:
           chmod 600 /data/central-config/application.yml
         fi
         SPRING_SECURITY_USER_PASSWORD="$(cat /data/admin-password.txt)"
-        JHIPSTER_REGISTRY_PASSWORD="$SPRING_SECURITY_USER_PASSWORD"
+        JHIPSTER_REGISTRY_PASSWORD="$$SPRING_SECURITY_USER_PASSWORD"
         JHIPSTER_SECURITY_AUTHENTICATION_JWT_BASE64_SECRET="$(cat /data/jwt-secret.txt)"
         export SPRING_SECURITY_USER_PASSWORD JHIPSTER_REGISTRY_PASSWORD JHIPSTER_SECURITY_AUTHENTICATION_JWT_BASE64_SECRET
-        chown -R 1000:1000 /data
-        exec setpriv --reuid=1000 --regid=1000 --clear-groups /bin/bash /entrypoint.sh
+        exec /bin/bash /entrypoint.sh
     # Healthcheck: the management
     # health endpoint must answer
     # on loopback. curl ships in
